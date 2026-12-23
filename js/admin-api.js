@@ -1,6 +1,5 @@
 "use strict";
 
-// Admin ve anket oturumları birbirinden bağımsızdır.
 const AdminAPI = (() => {
   const adres = "https://gfcclcgwsupmgaevupxo.supabase.co/functions/v1/admin-api";
   const anahtar = "dmanket.admin.oturum.v1";
@@ -85,7 +84,6 @@ const AdminAPI = (() => {
     const veri = await istek(islem, { ...alanlar, oturum: bilgi.oturum });
     const son = oku();
     if (son?.oturum !== bilgi.oturum) throw new Error(servisHatasi);
-    // Yetki kontrolü sunucuda hareketsizlik süresini uzatmaz.
     if (islem !== "yetki_kontrol" && son.bitis < baslangic + bilgi.sure) {
       kaydet(bilgi.oturum, bilgi.sure, baslangic);
     }

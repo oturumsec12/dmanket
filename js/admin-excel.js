@@ -1,6 +1,5 @@
 "use strict";
 
-// Onaylanan önizlemenin hücre biçimleri. Çalışma kitabı her indirmede yeniden oluşturulur.
 const AdminExcel = (() => {
   const styles = `<?xml version="1.0" encoding="utf-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <numFmts count="3"><numFmt numFmtId="200" formatCode="dd.mm.yyyy hh:mm" /><numFmt numFmtId="201" formatCode="@" /><numFmt numFmtId="202" formatCode="0.00%" /></numFmts>
@@ -20,16 +19,16 @@ const AdminExcel = (() => {
   </styleSheet>`;
   const NORMAL = 1, HEADER = 2, DATE = 3, CODE = 4, PERCENT = 5, QUESTION = 6;
   const statusColumns = [
-    ["Anket Kodu", "anket_kodu", CODE], ["Rol", "rol"],
-    ["Katılımcı Kodu", "katilimci_kodu", CODE], ["Maskeli İsim", "maskeli_isim"],
+    ["Anket Giriş Kodu", "anket_kodu", CODE], ["Rol", "rol"],
+    ["Değerlendirilen Çalışanın Kodu", "katilimci_kodu", CODE], ["Maskeli İsim", "maskeli_isim"],
     ["Tamamlanan Blok Sayısı", "tamamlanan_blok_sayisi"],
     ["Cevaplanan Skala Sorusu Sayısı", "cevaplanan_skala_sorusu_sayisi"],
     ["İlerleme Yüzdesi", "ilerleme_yuzdesi", PERCENT], ["Anket Durumu", "anket_durumu"],
     ["Son Kayıt Tarihi", "son_kayit_tarihi", DATE], ["Tamamlanma Tarihi", "tamamlanma_tarihi", DATE]
   ];
   const answerColumns = [
-    ["Anket Kodu", "anket_kodu", CODE], ["Soru", "soru", QUESTION], ["Cevap", "cevap"],
-    ["Soru Kodu", "soru_kodu", CODE], ["Rol", "rol"], ["Katılımcı Kodu", "katilimci_kodu", CODE],
+    ["Anket Giriş Kodu", "anket_kodu", CODE], ["Soru", "soru", QUESTION], ["Cevap", "cevap"],
+    ["Soru Kodu", "soru_kodu", CODE], ["Rol", "rol"], ["Değerlendirilen Çalışanın Kodu", "katilimci_kodu", CODE],
     ["Blok No", "blok_no"], ["Soru Sıra No", "soru_sira_no"], ["İfade Kodu", "ifade_kodu", CODE],
     ["Bölüm No", "bolum_no"], ["Blok İçi Sıra No", "blok_ici_sira_no"],
     ["Anket Durumu", "anket_durumu"], ["Son Kayıt Tarihi", "son_kayit_tarihi", DATE]
@@ -50,7 +49,6 @@ const AdminExcel = (() => {
       if (!Number.isFinite(value)) throw new Error();
       return start + "><v>" + value + "</v></c>";
     }
-    // Formüle benzeyen ifadeler ve tamamen sayısal anket kodları da metin olarak kalır.
     return start + ' t="inlineStr"><is><t xml:space="preserve">' + escape(value) + "</t></is></c>";
   }
 
@@ -96,7 +94,6 @@ const AdminExcel = (() => {
         if (style === DATE) {
           display = "28.12.2027 23:59";
           if (value != null) {
-            // Excel tarihleri saat dilimi içermez. Türkiye'deki yerel saat esas alınır.
             if (!dates.has(value)) dates.set(value, Date.parse(turkeyTime(value) + ":00Z") / 86400000 + 25569);
             value = dates.get(value);
           }

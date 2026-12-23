@@ -1,6 +1,5 @@
 "use strict";
 
-// Parola yalnızca giriş isteğinde kullanılır. Oturum bu sekmenin ömrüyle sınırlıdır.
 const AnketAPI = (() => {
   const adres = "https://gfcclcgwsupmgaevupxo.supabase.co/functions/v1/anket-api";
   const anahtar = "dmanket.anket.oturum.v1";

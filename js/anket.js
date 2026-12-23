@@ -31,7 +31,6 @@
     return AnketAPI.istek(islem, { ...params, oturum: session.oturum });
   }
 
-  // Giriş ekranı, aynı sekmenin önceki oturumunu sunucuda sonlandırır.
   function leave() {
     location.replace("./index.html");
   }
@@ -116,7 +115,6 @@
       if (wasClosed && editable && !conflict) showError("");
       updateControls();
     } catch (error) {
-      // Kayıt sırasında geçerli son tarihi sunucu her durumda yeniden denetler.
       if (error.durum === 401) handleError(error);
     } finally {
       checkingDate = false;
@@ -336,7 +334,6 @@
       return;
     }
 
-    // Her iki bölümde değişen yanıtları gönder. null, kaydedilmiş bir seçimi kaldırır.
     const changes = {};
     for (const code of codes) {
       if (answers[code] !== saved[code]) changes[code] = answers[code] ?? null;
@@ -352,7 +349,6 @@
         son_kayit_zamani: version
       });
       if (!result.son_kayit_zamani || (complete && result.durum !== "Tamamlandı")) throw new Error();
-      // Sürüm kontrolü için zaman damgasını milisaniyeye yuvarlamadan kullan.
       version = result.son_kayit_zamani;
       completed = result.durum === "Tamamlandı";
       saved = { ...answers };

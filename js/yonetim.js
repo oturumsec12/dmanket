@@ -8,10 +8,18 @@
 
   const $ = selector => document.querySelector(selector);
   const labels = ["Başlanmadı", "Devam Ediyor", "Tamamlandı"];
-  const titles = ["Anket Kodu","Rol","Katılımcı Kodu","Maskeli Ad","Blok","Skala","İlerleme","Durum","Son Kayıt","Tamamlanma"];
+  const titles = ["Anket Giriş Kodu","Rol","Değerlendirilen Çalışanın Kodu","Maskeli Ad","Blok","Skala","İlerleme","Durum","Son Kayıt","Tamamlanma"];
   const collator = new Intl.Collator("tr", {numeric:true,sensitivity:"base"});
   const stats = Array.from(document.querySelectorAll(".stat"));
-  const filters = [$("#search"), $("#role"), $("#status")];
+  const searchField = $("#search");
+  const filters = [searchField, $("#role"), $("#status")];
+  const fullHint = searchField.placeholder;
+  const compactSearch = window.matchMedia("(max-width: 940px)");
+  function updateSearchHint() {
+    searchField.placeholder = compactSearch.matches ? "Giriş kodu veya çalışan kodu" : fullHint;
+  }
+  compactSearch.addEventListener("change", updateSearchHint);
+  updateSearchHint();
   const rowBody = $("tbody");
   let sortIndex = -1, reverse = false;
   const pct = n => "%"+n.toLocaleString("tr-TR",{maximumFractionDigits:2});
@@ -71,7 +79,7 @@
   $("#sort").append(new Option("Sıralama","-1"));
   titles.forEach((name,i)=>$("#sort").append(new Option(name,String(i))));
   function draw() {
-    const search=fold($("#search").value.trim());
+    const search=fold(searchField.value.trim());
     const role=$("#role").value, status=$("#status").value;
     const visible=data.filter(r=>
       (!role||r.role===role) &&
@@ -127,7 +135,6 @@
     draw();
   }
 
-  // Türkiye saatini tarayıcının saat diliminden bağımsız göster.
   const formatter = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -148,7 +155,6 @@
       percent: r.ilerleme_yuzdesi, state: labels.indexOf(r.anket_durumu),
       date: displayDate(r.son_kayit_tarihi), end: displayDate(r.tamamlanma_tarihi)
     }));
-    // Kartlar ve liste aynı kayıtlara dayanır. Ekrandaki filtreler toplamı değiştirmez.
     const counts = labels.map((_, i) => data.filter(r => r.state === i).length);
     for (const button of stats) {
       const value = button.dataset.value;
@@ -283,7 +289,6 @@
   }
 
   async function exportAll() {
-    // Bir kayıt iki sorgu arasında değişirse iki sayfayı birlikte yeniden al.
     for (let attempt = 0; attempt < 2; attempt++) {
       const [rows, answers] = await Promise.all([
         AdminAPI.sorgula("durumlar"), AdminAPI.sorgula("cevaplar")

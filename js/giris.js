@@ -118,7 +118,6 @@ window.addEventListener("pagehide", () => {
   parola.readOnly = goster.disabled = gonder.disabled = false;
 });
 
-// Yalnızca açılan giriş sayfasına ait oturumu kapat.
 girisAPI.kapat();
 window.addEventListener("pageshow", olay => {
   if (olay.persisted) girisAPI.kapat();

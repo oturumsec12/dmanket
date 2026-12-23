@@ -64,10 +64,10 @@
         </div>
       </form>
       <dl class="code-definitions">
-        <dt>Anket Kodu</dt>
-        <dd>Her bir değerlendirme için ayrı olarak oluşturulan ve anketi dolduracak kişinin sisteme giriş yapmasını sağlayan altı karakterli alfanümerik paroladır.</dd>
-        <dt>Katılımcı Kodu</dt>
-        <dd>Hakkında değerlendirme yapılan çalışanın kendi anketine giriş parolasıdır. Çalışanın kendi değerlendirmesinde ve kendisi hakkında yapılan tüm gözlemci değerlendirmelerinde aynı katılımcı kodu kullanılır.</dd>
+        <dt>Anket Giriş Kodu</dt>
+        <dd>Anketi dolduran kişinin ilgili değerlendirmeye giriş yapmak için kullandığı altı karakterli paroladır.</dd>
+        <dt>Değerlendirilen Çalışanın Kodu</dt>
+        <dd>Hakkında değerlendirme yapılan çalışanın kendi anketine giriş parolasıdır. Çalışanın kendi değerlendirmesinde ve kendisi hakkında yapılan tüm gözlemci değerlendirmelerinde aynıdır.</dd>
       </dl>
     </div>
   </header>
@@ -88,7 +88,9 @@
       <div class="toolbar">
         <div class="field">
           <svg aria-hidden="true"><use href="#magnifier"/></svg>
-          <input id="search" aria-label="Ara" type="search" autocomplete="off" spellcheck="false" placeholder="Ara">
+          <input id="search" type="search" autocomplete="off" spellcheck="false"
+                 aria-label="Anket Giriş Kodu, Değerlendirilen Çalışanın Kodu veya Maskeli Ad ile ara"
+                 placeholder="Anket Giriş Kodu veya Değerlendirilen Çalışanın Kodu">
         </div>
         <label class="filter">Rol
           <select id="role">
