@@ -1,0 +1,220 @@
+:root {
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+  --navy: #18385f;
+  --ink: #172f50;
+  --body: #233852;
+  --muted: #506681;
+  --stroke: #dce4ee;
+  --pale: #eef4fb;
+  --green: #137258;
+  --red: #b63144;
+  --width: 1000px;
+  --gutter: 28px;
+  --pad: 24px;
+  --control: 104px;
+  color: var(--ink);
+  background: #f3f6fa;
+  -webkit-text-size-adjust: 100%;
+}
+* {box-sizing:border-box}
+[hidden] {display:none !important}
+body,h1,h2,h3,p {margin:0}
+body {display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden}
+button {color:inherit; font:inherit; cursor:pointer; touch-action:manipulation}
+button {background:none; padding:0; border:none}
+button {transition:color .14s, background-color .14s, border-color .14s}
+button:focus-visible,[tabindex]:focus-visible {outline:3px solid #578bc4; outline-offset:2px}
+svg {width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none}
+.symbols {position:absolute; width:0; height:0; overflow:hidden}
+.wrap {width:min(var(--width), 100% - 2 * var(--gutter)); margin-inline:auto}
+header {background:white; flex:none; z-index:1; border-bottom:1px solid var(--stroke); box-shadow:0 3px 12px #162c4506}
+.head {display:grid;grid-template-columns:minmax(0,auto) auto 1fr auto auto;grid-template-areas:"title role . date save" "progress progress progress progress progress"; align-items:center; gap:13px 18px; padding:23px 0 16px}
+h1 {grid-area:title; font-size:1.56rem; font-weight:650; letter-spacing:-.032em; line-height:1.22; text-wrap:balance}
+.role {grid-area:role; display:flex; gap:7px; align-items:center; justify-self:start; background:var(--pale); border-radius:8px; color:#254c78; font-size:.875rem; font-weight:600; padding:8px 11px; white-space:nowrap}
+.role svg {width:16px; height:16px}
+time,.meter,.action,.tab,.count,.badge,.ends {display:flex; align-items:center}
+time {grid-area:date; gap:8px; font-size:.91rem; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:500}
+time svg {width:18px; height:18px}
+.action {border:1px solid transparent; background:var(--navy); color:#fff; justify-content:center; gap:9px; font-size:.92rem; line-height:1.25; font-weight:600; min-height:44px; border-radius:9px; padding:10px 17px}
+.action svg {width:18px; height:18px}
+.tools {grid-area:save; justify-self:end; display:flex; align-items:center; gap:9px}
+.icon-button {display:grid; place-items:center; width:38px; height:38px; border-radius:9px; color:var(--muted); flex:none}
+.icon-button:hover {background:var(--pale);color:var(--navy)}
+.action:disabled {cursor:default}
+#panel button:disabled {cursor:default}
+body.busy #panel, body.busy .tools, body.busy footer {cursor:wait}
+body.busy .action:disabled {opacity:.78}
+time.closed {color:var(--red);font-weight:600}
+#loading {position:fixed;inset:0;display:grid;place-items:center}
+.spinner {width:32px;height:32px;border-radius:50%;border:3px solid var(--stroke);border-top-color:var(--navy);animation:spin .8s linear infinite}
+@keyframes spin {to {transform:rotate(360deg)}}
+#error {display:flex;align-items:center;justify-content:center;gap:10px;flex:none;color:#8e2533;background:#fff3f3;padding:4px 14px;font-size:.92rem;line-height:1.4}
+#error.full {margin:auto;max-width:min(94%,520px);padding:14px;border-radius:10px}
+#error .icon-button {color:inherit}
+#error:not(.full) .exit {display:none}
+#error .icon-button:hover {background:#fae1e3}
+
+.action.secondary {border-color:#bccbdd; color:var(--navy); background:white}
+.action[data-action="save"] {background:#c52d39; color:#fff; border-color:#c52d39}
+.action[data-saved="true"] {background:var(--green); color:white; border-color:var(--green)}
+.meter {grid-area:progress; gap:16px; min-width:0}
+.track {height:7px; flex:1; border-radius:8px; background:#e5ebf3; overflow:hidden}
+#bar {height:100%; background:#275780; border-radius:inherit}
+.count {gap:9px; font-weight:600; color:var(--navy); font-size:.9rem; font-variant-numeric:tabular-nums; white-space:nowrap}
+.count span+span {display:flex;align-items:center;gap:9px}
+.count span+span::before {content:"";width:3px; height:3px;border-radius:50%;background:#8aa0b8}
+#target {margin-bottom:10px; padding:8px 16px; background:#e8f2ff; border-radius:8px; color:#214a76; font-size:.94rem}
+#target b {margin-left:12px; letter-spacing:.04em}
+.instructions {background:#f5f8fc; border-left:3px solid #547aa3; border-radius:3px 10px 10px 3px; padding:14px 19px 15px}
+.instructions h2 {font-size:1.02rem; font-weight:650; line-height:1.35; margin:0 0 5px}
+.copy {position:relative}
+#text {font-size:.94rem; line-height:1.5; color:#334964; max-height:26vh; max-height:26dvh; --limit:26dvh; overflow-y:auto; scrollbar-width:none; padding-right:6px}
+#text::-webkit-scrollbar {display:none}
+#rail {position:absolute; top:1px; right:-3px; bottom:1px; width:4px; background:#dce6f2; border-radius:4px; pointer-events:none}
+#thumb {position:absolute; display:block; width:100%; border-radius:4px; background:#7f9cbb}
+.ends {gap:14px;justify-content:space-between; color:var(--navy);font-size:.91rem;font-weight:600;line-height:1.35;margin-top:9px}
+.ends span:last-child {text-align:right}
+.tabs {display:grid; grid-template-columns:1fr 1fr; background:#edf1f6; margin:16px 0; border-radius:10px}
+.tab {justify-content:center; gap:9px; border-radius:9px; padding:10px; min-height:48px; color:#465d76; font-weight:600; line-height:1.3; transition:none}
+.tab small {font:inherit; font-size:.9em; font-weight:500; font-variant-numeric:tabular-nums}
+.tab[aria-selected="true"] {background:var(--navy); color:#fff}
+.tab[aria-selected="true"] small {color:#e0ebf8}
+.ok {width:19px;height:19px; stroke:#fff; background:var(--green); stroke-width:2.5; padding:3px; border-radius:50%; display:none}
+.done .ok {display:block}
+.done.tab[aria-selected="true"] .ok {background:#91e5c1; stroke:#123e3a}
+main {min-height:0; flex:1; overflow-y:auto; overscroll-behavior-y:contain; overflow-anchor:none; scrollbar-color:#b7c5d6 transparent; scrollbar-width:thin}
+main:focus-visible {outline-offset:-3px}
+#content {padding-block:20px max(32px,env(safe-area-inset-bottom))}
+.card {background:#fff; border:1px solid var(--stroke); border-radius:13px; box-shadow:0 2px 5px #132b4605; margin-bottom:16px; overflow:hidden; scroll-margin-block:15px}
+.block {--block-border:#e1d6c4; background:#faf7f0; border-color:var(--block-border)}
+.card.invalid {border-color:var(--red); box-shadow:0 0 0 2px #f9dce3}
+.card:focus {outline:none}
+.line {display:grid; grid-template-columns:minmax(0,1fr) repeat(2,var(--control)); align-items:stretch; padding-left:var(--pad);padding-right:14px}
+.line+.line {border-top:1px solid var(--block-border)}
+.columns {font-size:.92rem; font-weight:600; color:var(--muted); background:#f1e9da; min-height:50px; align-items:center}
+.badge {gap:8px;font-size:.97rem; font-weight:650;color:var(--navy)}
+.columns>span {text-align:center}
+.statement {align-self:center; font-size:1rem; padding:15px 12px 15px 0; color:var(--body); line-height:1.5; overflow-wrap:anywhere}
+.choice {display:grid; place-items:center; min-height:52px; align-self:stretch}
+.choice::before {content:""; width:19px; height:19px; box-sizing:border-box; border:1.6px solid #9aadc3; background:#fff; border-radius:50%; transition:background .12s, border-color .12s}
+.choice[aria-pressed="true"]::before {background:var(--navy); border:2px solid var(--navy);box-shadow:inset 0 0 0 3px white}
+.choice:focus-visible {outline-offset:-4px;border-radius:9px}
+.scale {padding:19px var(--pad) 18px}
+.scale h3 {display:flex; gap:10px; color:var(--body); font-weight:400; font-size:1rem; line-height:1.5; overflow-wrap:anywhere}
+.scale h3 b {font-weight:650; color:var(--navy); flex:none; white-space:nowrap}
+.scale .numbers {display:flex; gap:4px; justify-content:space-between; max-width:560px; margin:16px auto 0}
+.number {width:44px; aspect-ratio:1; font-size:1rem; font-weight:600; font-variant-numeric:tabular-nums; border-radius:50%; border:1px solid #abbcd0; color:#294a70}
+.number[aria-pressed="true"] {background:var(--navy); border-color:var(--navy); color:#fff}
+footer {display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:6px 0 4px}
+footer .back {margin-right:auto}
+@media(hover:hover) {
+  .action:enabled:not([data-saved="true"]):hover {background:#244f80}
+  .action.secondary:not([data-saved="true"]):hover {background:#eef4fc}
+  .action[data-action="save"]:not([data-saved="true"]):hover {background:#a82330; border-color:#a82330}
+  .tab[aria-selected="false"]:hover {background:#e0eaf6}
+  .choice:enabled:hover::before {border-color:var(--navy); outline:4px solid #e7eef7}
+  .number:enabled[aria-pressed="false"]:hover {background:#edf4fc; border-color:#527da9}
+}
+@media(max-width:1050px) {
+  .head {gap:12px}
+  h1 {font-size:1.38rem}
+  :root {--gutter:22px; --control:89px}
+}
+@media(max-width:930px) {
+  .head {grid-template-columns:1fr auto auto;grid-template-areas:"title title title" "role date save" "progress progress progress"; padding:16px 0 12px; gap:10px 14px}
+  .head .action {min-height:38px;padding:8px 13px}
+  :root {--control:76px;--pad:17px}
+  .line {padding-right:6px}
+  .tabs {margin:13px 0}
+}
+@media(max-width:640px) {
+  :root {--gutter:14px;--pad:14px;--control:61px}
+  .head {grid-template-columns:auto 1fr; grid-template-areas:"title title" "role save" "date progress"; gap:10px 12px}
+  h1 {font-size:1.23rem; letter-spacing:-.028em}
+  .role {font-size:.82rem; gap:5px; padding:8px}
+  .tools {gap:4px}
+  .icon-button {width:32px; height:36px}
+  time,.count {font-size:.78rem;gap:5px}
+  .count span+span {gap:5px}
+  time svg {width:15px; height:15px}
+  .meter {gap:8px}
+  .track {height:5px}
+  #target {font-size:.84rem; padding:7px 10px; margin-bottom:8px}
+  #target b {margin-left:4px}
+  .action {font-size:.84rem;gap:6px;padding:9px 11px}
+  .action svg {width:16px;height:16px}
+  .instructions {padding:10px 11px}
+  .instructions h2 {font-size:.94rem}
+  #text {font-size:.88rem;max-height:21vh;max-height:21dvh;--limit:21dvh;line-height:1.45}
+  .ends {font-size:.78rem;gap:8px; margin-top:6px}
+  .tabs {margin:10px 0}
+  .tab {font-size:.88rem;min-height:46px;gap:5px; padding:8px 3px;flex-wrap:wrap}
+  .tab .ok {width:15px;height:15px;padding:2px}
+  #content {padding-top:13px}
+  .columns {font-size:.82rem; min-height:44px}
+  .badge {gap:6px;font-size:.91rem}
+  .statement,.scale h3 {font-size:.94rem;line-height:1.45}
+  .statement {padding-block:12px; padding-right:5px}
+  .card {margin-bottom:12px; border-radius:11px}
+  .scale {padding-block:15px}
+  .scale .numbers {margin-top:13px;gap:3px}
+  .number {min-width:0; width:min(42px,13%);font-size:.94rem}
+  footer {display:grid; grid-template-columns:1fr 1fr; gap:9px}
+  footer .action {width:100%}
+  footer .finish {grid-column:1/-1}
+}
+@media(max-width:380px) {
+  :root {--control:50px;--gutter:10px;--pad:10px}
+  .head {gap:8px}
+  .role {padding-inline:7px}
+  .role svg {display:none}
+  .head .action {padding-inline:7px}
+  .head .action svg {display:none}
+  .tools {gap:2px}
+  .tab {font-size:.8rem;gap:4px}
+  .tab.done small {display:none}
+  time,.count {font-size:.74rem}
+  .action {font-size:.8rem;gap:5px}
+}
+@media(max-height:700px) {
+  .head {padding:9px 0;row-gap:6px}
+  .tabs {margin:8px 0}
+  #text {max-height:17vh;max-height:17dvh;--limit:17dvh}
+  .instructions {padding-block:7px}
+}
+@media(max-height:510px) {
+  :root {--gutter:12px}
+  .head {grid-template-columns:auto 1fr auto auto;grid-template-areas:"title role date save" "progress progress progress progress";gap:4px 8px; padding:5px 0}
+  h1 {font-size:.96rem}
+  .head .action {padding:6px; min-height:32px; font-size:.8rem}
+  .role {padding:6px;font-size:.78rem}
+  #target {padding:4px 10px; margin-bottom:4px; font-size:.78rem}
+  .instructions {padding:5px 10px}
+  .instructions h2 {font-size:.85rem; margin-bottom:2px}
+  #text {font-size:.81rem;max-height:14vh;max-height:14dvh;--limit:14dvh;line-height:1.35}
+  .ends {font-size:.76rem;margin-top:4px}
+  .tabs {margin:5px 0}
+  .tab {min-height:36px;padding:4px; font-size:.85rem}
+  time,.count {font-size:.77rem}
+  #content {padding-top:8px}
+}
+@media(max-height:510px) and (max-width:700px) {
+  .head {grid-template-columns:auto 1fr auto;grid-template-areas:"title title title" "role date save" "progress progress progress"}
+  .head .action svg {display:none}
+}
+@supports (max-height:round(down, 20dvh, 1lh)) {
+  #text {max-height:max(2lh,round(down,var(--limit),1lh))}
+}
+@media (max-width:640px), (max-height:510px) {
+  .block {overflow:clip}
+  .columns {position:sticky;top:0;z-index:1;box-shadow:0 1px 0 var(--block-border)}
+}
+@media(prefers-reduced-motion:reduce) {
+  * {transition:none!important}
+  .spinner {animation:none}
+}
+@media(forced-colors:active) {
+  .choice[aria-pressed="true"]::before {background:Highlight;forced-color-adjust:none}
+  .tab[aria-selected="true"],.number[aria-pressed="true"] {outline:2px solid Highlight;outline-offset:-3px}
+}
