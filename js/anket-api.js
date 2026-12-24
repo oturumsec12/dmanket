@@ -1,8 +1,8 @@
 "use strict";
 
 const AnketAPI = (() => {
-  const adres = "https://gfcclcgwsupmgaevupxo.supabase.co/functions/v1/anket-api";
-  const anahtar = "dmanket.anket.oturum.v1";
+  const adres = "https://gfcclcgwsupmgaevupxo.supabase.co/functions/v1/anket-api-v3";
+  const anahtar = "dmanket.anket.oturum.v3";
   const servisHatasi = "İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.";
   const gecerli = deger => typeof deger === "string" && /^[a-f0-9]{64}$/.test(deger);
 
@@ -28,7 +28,7 @@ const AnketAPI = (() => {
         cache: "no-store",
         redirect: "error",
         signal: kontrol.signal,
-        keepalive: islem === "cikis",
+        keepalive: islem === "cikis" || islem === "cevap_kaydet",
         body: JSON.stringify({ islem, ...parametreler })
       });
       if (islem === "cikis" && yanit.ok) return;
@@ -62,8 +62,7 @@ const AnketAPI = (() => {
     try {
       if (sinyal.aborted) throw new Error();
       sessionStorage.setItem(anahtar, JSON.stringify({
-        oturum: veri.oturum,
-        maskeliAd: veri.rol === "G" ? veri.maskeli_ad : null
+        oturum: veri.oturum
       }));
     } catch {
       istek("cikis", { oturum: veri.oturum }).catch(() => {});

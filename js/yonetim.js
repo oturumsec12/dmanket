@@ -52,7 +52,7 @@
   }
   function row(r) {
     const tr=make("tr","s"+r.state+(r.role==="Katılımcı"?" self":""));
-    const cells=[r.code,r.role,r.part,r.name,r.blocks+"/24",r.scale+"/28",progress(r),make("span","pill",labels[r.state]),showDate(r.date),showDate(r.end)];
+    const cells=[r.code,r.role,r.part,r.name,r.blocks+"/"+r.totalBlocks,r.scale+"/"+r.totalScales,progress(r),make("span","pill",labels[r.state]),showDate(r.date),showDate(r.end)];
     cells.forEach((content,i)=>{
       const cell=make("td");
       cell.dataset.title=titles[i];
@@ -152,6 +152,7 @@
     data = rows.map(r => ({
       code: r.anket_kodu, role: r.rol, part: r.katilimci_kodu, name: r.maskeli_isim,
       blocks: r.tamamlanan_blok_sayisi, scale: r.cevaplanan_skala_sorusu_sayisi,
+      totalBlocks: r.toplam_blok, totalScales: r.toplam_skala,
       percent: r.ilerleme_yuzdesi, state: labels.indexOf(r.anket_durumu),
       date: displayDate(r.son_kayit_tarihi), end: displayDate(r.tamamlanma_tarihi)
     }));
@@ -295,15 +296,20 @@
       ]);
       if (closing) return;
       const order = new Map(rows.map((r, i) => [r.anket_kodu, i]));
-      const size = 24 * 3 + 28;
       answers.sort((a, b) => order.get(a.anket_kodu) - order.get(b.anket_kodu)
         || a.soru_sira_no - b.soru_sira_no);
-      const matches = answers.length === rows.length * size && answers.every((a, i) => {
-        const r = rows[Math.floor(i / size)];
-        return r.anket_kodu === a.anket_kodu && a.soru_sira_no === i % size + 1
-          && r.son_kayit_tarihi === a.son_kayit_tarihi && r.anket_durumu === a.anket_durumu;
+      let offset = 0;
+      const matches = rows.every(r => {
+        const size = r.toplam_blok * 3 + r.toplam_skala;
+        if (!Number.isSafeInteger(size) || size < 1 || offset + size > answers.length) return false;
+        for (let i = 1; i <= size; i++) {
+          const a = answers[offset++];
+          if (r.anket_kodu !== a.anket_kodu || a.soru_sira_no !== i ||
+              r.son_kayit_tarihi !== a.son_kayit_tarihi || r.anket_durumu !== a.anket_durumu) return false;
+        }
+        return true;
       });
-      if (!matches) continue;
+      if (!matches || offset !== answers.length) continue;
       const file = await AdminExcel.create(rows, answers, turkeyTime);
       if (closing || !AdminAPI.kalan()) return;
       populate(rows);

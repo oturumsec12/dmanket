@@ -2,246 +2,114 @@
 
 (() => {
   const $ = selector => document.querySelector(selector);
-  const panel = $("#panel");
-  const scroller = $("#scroll");
-  const tabs = [$("#first"), $("#second")];
-  const saveButtons = document.querySelectorAll('[data-action="save"]');
-  const finishButton = $(".finish");
-  const choices = ["EN_AZ", "EN_COK"];
-  const sizes = [24, 28];
   const session = AnketAPI.oku();
-  const positions = [0, 0];
+  if (!session) {
+    location.replace("./index.html");
+    return;
+  }
+  const panel = $("#panel");
+  const next = $("#next");
+  const scroller = $("#scroll");
+  const choices = ["EN_AZ", "EN_COK"];
+  const sectionNames = ["", "Birinci", "İkinci", "Üçüncü", "Dördüncü"];
+  const updates = typeof BroadcastChannel === "function" ? new BroadcastChannel("dmanket.v3") : null;
   const dateFormat = new Intl.DateTimeFormat("tr-TR", {
     timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23"
   });
 
-  let sections, codes, version, saved, answers;
-  let tab = 0;
-  let editable = false;
-  let completed = false;
-  let markMissing = false;
+  let step = null;
+  let selections = {};
+  let pending = [];
   let saving = false;
-  let conflict = false;
-  let dirty = false;
-  let feedback, deadlineTimer, checkingDate;
-  let lastCheck = 0;
+  let failed = false;
+  let waiting = false;
+  let refreshNeeded = false;
+  let closed = false;
+  let deadlineTimer;
+  let idleTimer;
 
-  function request(islem, params = {}) {
-    return AnketAPI.istek(islem, { ...params, oturum: session.oturum });
+  async function request(islem, params = {}) {
+    const data = await AnketAPI.istek(islem, { ...params, oturum: session.oturum });
+    if (!closed) {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(leave, 7200000);
+    }
+    return data;
   }
 
   function leave() {
+    if (closed) return;
+    stop();
+    AnketAPI.kapat();
     location.replace("./index.html");
   }
 
-  function showError(message, reload = false) {
-    const banner = $("#error");
-    banner.classList.toggle("full", $("header").hidden);
-    $("#error span").textContent = message;
-    $("#retry").hidden = !reload;
-    banner.hidden = !message;
+  function hide() {
+    $("header").hidden = scroller.hidden = true;
+    $("#terminal").hidden = $("#error").hidden = true;
+    $("#loading").hidden = false;
   }
 
-  function handleError(error, initial = false) {
-    if (error.durum === 401) {
-      dirty = false;
-      saving = false;
-      leave();
-      return;
-    }
-    if (error.kod === "kayit_degisti") conflict = true;
-    if (error.kod === "sure_doldu") {
-      editable = false;
-      $("time").classList.add("closed");
-      refreshSettings();
-    }
-    showError(error.kod ? error.message : AnketAPI.servisHatasi, initial || conflict);
-  }
-
-  function validate(form, record) {
-    if (!["K", "G"].includes(form.rol) || !form.form_basligi || form.bolumler?.length !== 2 ||
-        (form.rol === "G" && !/^[A-Za-zÇĞİÖŞÜçğıöşü]\*( [A-Za-zÇĞİÖŞÜçğıöşü]\*)+$/.test(session.maskeliAd)) ||
-        !record.cevaplar || !["Başlanmadı", "Devam Ediyor", "Tamamlandı"].includes(record.durum) ||
-        (record.son_kayit_zamani !== null && !Number.isFinite(Date.parse(record.son_kayit_zamani)))) {
-      throw new Error();
-    }
-    const keys = new Set();
-    form.bolumler.forEach((part, index) => {
-      const block = index === 0;
-      if (part.bolum_no !== index + 1 || part.soru_tipi !== (block ? "BLOK" : "SKALA") ||
-          part.sorular.length !== (block ? 72 : 28) || !part.bolum_basligi || !part.yonerge ||
-          (!block && (!part.skala_alt_aciklama || !part.skala_ust_aciklama))) throw new Error();
-      part.sorular.forEach((q, i) => {
-        const key = q.soru_kodu;
-        const expected = form.rol + (block ? "B" : "S") + String(i + 1).padStart(2, "0");
-        if (!q.soru || key !== expected || q.sira_no !== i + (block ? 1 : 73) ||
-            (block && (q.blok_no !== Math.floor(i / 3) + 1 || q.blok_ici_sira !== (i % 3) + 1))) {
-          throw new Error();
-        }
-        keys.add(key);
-        const value = record.cevaplar[key];
-        if (value != null && (block ? !choices.includes(value) :
-            !Number.isInteger(value) || value < 1 || value > 7)) throw new Error();
-      });
-    });
-    if (Object.keys(record.cevaplar).some(key => !keys.has(key))) throw new Error();
-    return [...keys];
-  }
-
-  function setDeadline(settings) {
-    const deadline = new Date(settings.son_tarih);
-    if (!Number.isFinite(deadline.getTime()) || typeof settings.duzenlenebilir !== "boolean") throw new Error();
-    const parts = Object.fromEntries(dateFormat.formatToParts(deadline).map(p => [p.type, p.value]));
-    $("time").dateTime = settings.son_tarih;
-    $("time span").textContent = parts.day + "." + parts.month + "." + parts.year +
-      " " + parts.hour + "." + parts.minute;
-    editable = settings.duzenlenebilir;
-    $("time").classList.toggle("closed", !editable);
-    lastCheck = Date.now();
+  function clearStep() {
     clearTimeout(deadlineTimer);
-    const delay = deadline.getTime() - lastCheck;
-    if (editable && delay > 0 && delay < 2147483000) {
-      deadlineTimer = setTimeout(refreshSettings, delay + 250);
-    }
+    step = null;
+    selections = {};
+    pending = [];
+    failed = false;
+    panel.replaceChildren();
+    $("#target b").textContent = $("#status").textContent = "";
+    next.disabled = true;
   }
 
-  async function refreshSettings() {
-    if (!sections || checkingDate) return;
-    checkingDate = true;
-    try {
-      const wasClosed = !editable;
-      setDeadline(await request("ayarlar"));
-      if (wasClosed && editable && !conflict) showError("");
-      updateControls();
-    } catch (error) {
-      if (error.durum === 401) handleError(error);
-    } finally {
-      checkingDate = false;
-    }
+  function stop() {
+    closed = true;
+    clearTimeout(idleTimer);
+    updates?.close();
+    hide();
+    clearStep();
   }
 
-  function blockKeys(i) {
-    return codes.slice(3 * i, 3 * i + 3);
+  function terminal(complete) {
+    hide();
+    clearStep();
+    $("#terminal h1").textContent = complete ? "Anket tamamlandı." : "Anketin kayıt süresi doldu.";
+    $("#terminal .success").hidden = !complete;
+    $("#loading").hidden = $("#retry").hidden = true;
+    $("#terminal").hidden = false;
   }
 
-  function done(section, i) {
-    if (section === 1) return answers[codes[72 + i]] != null;
-    const selected = blockKeys(i).map(k => answers[k]);
-    return choices.every(value => selected.includes(value));
+  function showError(error) {
+    if (closed) return;
+    if (error.durum === 401) return leave();
+    hide();
+    if (!failed) clearStep();
+    $("#loading").hidden = true;
+    $("#error span").textContent = AnketAPI.servisHatasi;
+    $("#error").classList.add("full");
+    $("#error").hidden = $("#retry").hidden = false;
   }
 
-  function firstMissing() {
-    for (let section = 0; section < 2; section++) {
-      for (let i = 0; i < sizes[section]; i++) {
-        if (!done(section, i)) return { section, i };
-      }
-    }
-    return null;
+  function setDeadline(value) {
+    const deadline = new Date(value);
+    const parts = Object.fromEntries(dateFormat.formatToParts(deadline).map(p => [p.type, p.value]));
+    $("time").dateTime = value;
+    $("time span").textContent = parts.day + "." + parts.month + "." + parts.year + " " + parts.hour + "." + parts.minute;
+    clearTimeout(deadlineTimer);
+    const remaining = deadline.getTime() - Date.now();
+    if (remaining > 0 && remaining < 2147483000) deadlineTimer = setTimeout(refresh, remaining + 200);
   }
 
-  function item(tag, cls, text) {
-    const el = document.createElement(tag);
-    if (cls) el.className = cls;
-    if (text != null) el.textContent = text;
-    return el;
-  }
-
-  function block(i) {
-    const card = item("section", "card block");
-    card.setAttribute("aria-labelledby", "b" + i);
-    const heading = item("div", "line columns");
-    const badge = item("h3", "badge", "Blok " + (i + 1));
-    badge.id = "b" + i;
-    badge.append($("#first .ok").cloneNode(true));
-    const columns = ["En az", "En çok"];
-    heading.append(badge, ...columns.map(title => item("span", "", title)));
-    card.append(heading);
-    for (let row = 0; row < 3; row++) {
-      const line = item("div", "line");
-      const phrase = sections[0].sorular[3 * i + row].soru;
-      line.append(item("p", "statement", phrase));
-      columns.forEach((label, col) => {
-        const button = item("button", "choice");
-        button.setAttribute("aria-label", label + " · " + phrase);
-        button.dataset.row = row;
-        button.dataset.col = col;
-        line.append(button);
-      });
-      card.append(line);
-    }
-    return card;
-  }
-
-  function scale(i) {
-    const card = item("section", "card scale");
-    const label = item("h3");
-    label.id = "q" + i;
-    label.append(item("b", "", (i + 1) + "."), item("span", "", sections[1].sorular[i].soru));
-    card.setAttribute("aria-labelledby", label.id);
-    const options = item("div", "numbers");
-    options.setAttribute("role", "group");
-    options.setAttribute("aria-labelledby", label.id);
-    for (let n = 1; n <= 7; n++) {
-      const button = item("button", "number", n);
-      button.dataset.n = n;
-      if (n === 1 || n === 7) {
-        button.setAttribute("aria-label", n === 1 ? $(".ends span:first-child").textContent :
-          $(".ends span:last-child").textContent);
-      }
-      options.append(button);
-    }
-    card.append(label, options);
-    return card;
-  }
-
-  function drawCard(i) {
-    const card = panel.children[i];
-    const complete = done(tab, i);
-    card.classList.toggle("done", complete);
-    card.classList.toggle("invalid", markMissing && !complete);
-    for (const button of card.querySelectorAll("button")) {
-      const { row, col, n } = button.dataset;
-      const selected = tab === 0 ? answers[codes[i * 3 + Number(row)]] === choices[col] :
-        answers[codes[72 + i]] === Number(n);
-      button.setAttribute("aria-pressed", String(selected));
-    }
-  }
-
-  function progress() {
-    let total = 0;
-    sizes.forEach((max, section) => {
-      let count = 0;
-      for (let i = 0; i < max; i++) if (done(section, i)) count++;
-      total += count;
-      tabs[section].querySelector("small").textContent = "(" + count + "/" + max + ")";
-      tabs[section].classList.toggle("done", count === max);
-    });
-    const pct = 100 * total / 52;
-    $("#total").textContent = total + " / 52";
+  function progress(data) {
+    const n = data.tamamlanan_birim, total = data.toplam_birim, pct = data.ilerleme_yuzdesi;
+    if (!Number.isInteger(n) || !Number.isInteger(total) || total < 1 || n < 0 || n > total ||
+        !Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error();
+    $(".track").setAttribute("aria-valuemax", total);
+    $(".track").setAttribute("aria-valuenow", n);
+    $("#total").textContent = n + " / " + total;
     $("#percent").textContent = "%" + pct.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
-    $(".track").setAttribute("aria-valuenow", total);
     $("#bar").style.width = pct + "%";
-  }
-
-  function updateControls() {
-    const locked = !editable || saving || conflict;
-    document.body.classList.toggle("busy", saving);
-    panel.setAttribute("aria-busy", String(saving));
-    for (const button of panel.querySelectorAll("button")) button.disabled = locked;
-    for (const button of saveButtons) {
-      button.hidden = !editable;
-      button.disabled = locked;
-      button.dataset.saved = String(Boolean(feedback));
-      button.querySelector("use").setAttribute("href", feedback ? "#check" : "#save");
-      button.querySelector("span").textContent = feedback ? "Kaydedildi" :
-        completed ? "Değişiklikleri Kaydet" : "Taslak Olarak Kaydet";
-    }
-    finishButton.hidden = tab === 0 || !editable;
-    finishButton.disabled = locked || completed;
-    finishButton.dataset.saved = String(completed);
-    finishButton.querySelector("span").textContent = completed ? "Tamamlandı" : "Anketi Tamamla";
-    for (const b of document.querySelectorAll(".exit")) b.disabled = saving;
+    setDeadline(data.son_tarih);
   }
 
   function fitInstructions() {
@@ -253,189 +121,254 @@
     $("#thumb").style.top = (100 * text.scrollTop / full) + "%";
   }
 
-  function render() {
-    $("#heading").textContent = sections[tab].bolum_basligi;
-    $("#text").textContent = sections[tab].yonerge;
-    $("#text").scrollTop = 0;
-    $(".ends").hidden = tab === 0;
-    tabs.forEach((button, index) => {
-      button.setAttribute("aria-selected", String(tab === index));
-      button.tabIndex = tab === index ? 0 : -1;
+  function item(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function block() {
+    const card = item("section", "card block");
+    card.setAttribute("aria-labelledby", "block-label");
+    const heading = item("div", "line columns");
+    const badge = item("h3", "badge", "Blok " + step.adim_no);
+    badge.id = "block-label";
+    const columns = ["En az", "En çok"];
+    heading.append(badge, ...columns.map(title => item("span", "", title)));
+    card.append(heading);
+    step.sorular.forEach((q, row) => {
+      const line = item("div", "line");
+      line.append(item("p", "statement", q.soru));
+      columns.forEach((label, col) => {
+        const button = item("button", "choice");
+        button.setAttribute("aria-label", label + " · " + q.soru);
+        button.dataset.row = row;
+        button.dataset.col = col;
+        line.append(button);
+      });
+      card.append(line);
     });
-    panel.setAttribute("aria-labelledby", tabs[tab].id);
-    const fragment = document.createDocumentFragment();
-    for (let i = 0; i < sizes[tab]; i++) {
-      const card = tab === 0 ? block(i) : scale(i);
-      card.dataset.index = i;
-      card.tabIndex = -1;
-      fragment.append(card);
+    return card;
+  }
+
+  function scale() {
+    const card = item("section", "card scale");
+    const label = item("h3");
+    label.id = "scale-label";
+    label.append(item("b", "", step.adim_no + "."), item("span", "", step.sorular[0].soru));
+    card.setAttribute("aria-labelledby", label.id);
+    const options = item("div", "numbers");
+    options.setAttribute("role", "group");
+    options.setAttribute("aria-labelledby", label.id);
+    for (let n = 1; n <= 7; n++) {
+      const button = item("button", "number", n);
+      button.dataset.row = 0;
+      button.dataset.n = n;
+      if (n === 1 || n === 7) {
+        button.setAttribute("aria-label", n === 1 ? $(".ends span:first-child").textContent :
+          $(".ends span:last-child").textContent);
+      }
+      options.append(button);
     }
-    panel.replaceChildren(fragment);
-    for (let i = 0; i < sizes[tab]; i++) drawCard(i);
-    $('[data-action="previous"]').hidden = tab === 0;
-    $('[data-action="next"]').hidden = tab === 1;
-    progress();
-    updateControls();
+    card.append(label, options);
+    return card;
+  }
+
+  function valueOf(button) {
+    return button.dataset.n ? Number(button.dataset.n) : choices[button.dataset.col];
+  }
+
+  function valid() {
+    const values = Object.values(selections);
+    return step.soru_tipi === "BLOK" ? values.length === 2 && choices.every(x => values.includes(x))
+      : values.length === 1 && Number.isInteger(values[0]) && values[0] >= 1 && values[0] <= 7;
+  }
+
+  function controls(state) {
+    if (!step || closed) return;
+    for (const button of panel.querySelectorAll("button")) {
+      const key = step.sorular[button.dataset.row].soru_kodu;
+      button.setAttribute("aria-pressed", String(selections[key] === valueOf(button)));
+      button.disabled = waiting;
+    }
+    $(".tools .exit").disabled = saving || waiting;
+    $("#again").hidden = !failed;
+    $(".feedback").dataset.state = state;
+    $("#status").textContent = ({
+      saving: "Kaydediliyor…", saved: "Kaydedildi", error: "Kayıt başarısız. Tekrar deneyin."
+    })[state] || "";
+    next.disabled = waiting || saving || failed || pending.length > 0 || !valid();
+  }
+
+  function render(data, focus = false) {
+    if (closed) return;
+    if (data.durum === "Tamamlandı" || data.kapali) return terminal(data.durum === "Tamamlandı");
+    const observer = data.rol === "G", triple = data.soru_tipi === "BLOK";
+    if ((!observer && data.rol !== "K") || !data.form_basligi || !data.yonerge ||
+        (observer && !/^[A-Za-zÇĞİÖŞÜçğıöşü]\*( [A-Za-zÇĞİÖŞÜçğıöşü]\*)+$/.test(data.maskeli_ad)) ||
+        (!triple && data.soru_tipi !== "SKALA") || data.sorular?.length !== (triple ? 3 : 1) ||
+        !data.sorular.every(q => q.soru && q.soru_kodu) || !Number.isSafeInteger(data.adim_id) ||
+        !Number.isSafeInteger(data.kayit_surumu) || typeof data.son_adim !== "boolean") throw new Error();
+    const same = step?.adim_id === data.adim_id;
+    const keep = same && failed && step.kayit_surumu === data.kayit_surumu;
+    const sectionChanged = step?.bolum_no !== data.bolum_no;
+    step = data;
+    if (!keep) {
+      selections = { ...step.cevaplar };
+      pending = [];
+      failed = false;
+    }
+    document.title = $("#title").textContent = step.form_basligi;
+    $("#role").textContent = observer ? "Gözlemci" : "Katılımcı";
+    $("#target").hidden = !observer;
+    $("#target b").textContent = observer ? step.maskeli_ad : "";
+    $("#heading").textContent = step.bolum_basligi;
+    if (sectionChanged) {
+      $("#text").textContent = step.yonerge;
+      $("#text").scrollTop = 0;
+    }
+    $(".ends").hidden = triple;
+    $(".ends span:first-child").textContent = triple ? "" : "1 = " + step.skala_alt_aciklama;
+    $(".ends span:last-child").textContent = triple ? "" : "7 = " + step.skala_ust_aciklama;
+    const section = sectionNames[step.bolum_no] || step.bolum_no + ".";
+    $("#position").textContent = section + " Bölüm — " + (triple ? "Blok " : "Soru ") + step.adim_no + " / " + step.bolum_adet;
+    $("#next span").textContent = step.son_adim ? "Anketi Tamamla" : "Sonraki";
+    $("#next use").setAttribute("href", step.son_adim ? "#check" : "#right");
+    progress(step);
+    const card = triple ? block() : scale();
+    card.tabIndex = -1;
+    panel.replaceChildren(card);
+    $("#loading").hidden = $("#error").hidden = $("#terminal").hidden = true;
+    $("header").hidden = scroller.hidden = false;
+    if (!same) scroller.scrollTop = 0;
     fitInstructions();
-    scroller.scrollTop = positions[tab];
-  }
-
-  function switchTab(section) {
-    if (section === tab) return;
-    positions[tab] = scroller.scrollTop;
-    tab = section;
-    render();
-    tabs[tab].focus({ preventScroll: true });
-  }
-
-  function scrollToCard(index, focus) {
-    const card = panel.children[index];
+    controls(failed ? "error" : Object.keys(selections).length ? "saved" : "");
     if (focus) card.focus({ preventScroll: true });
-    scroller.scrollTop += card.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 14;
+  }
+
+  function version() {
+    return { adim_id: step.adim_id, kayit_surumu: step.kayit_surumu };
+  }
+
+  function checkAgain() {
+    if (refreshNeeded && !closed && !document.hidden) refresh();
+  }
+
+  async function refresh() {
+    if (closed) return;
+    if (waiting || saving) {
+      refreshNeeded = true;
+      return;
+    }
+    refreshNeeded = false;
+    waiting = true;
+    hide();
+    try {
+      const data = await request("acik_adimi_getir");
+      waiting = false;
+      render(data);
+    } catch (error) {
+      waiting = false;
+      showError(error);
+    }
+    checkAgain();
+  }
+
+  async function save() {
+    if (closed || saving || waiting || !step) return;
+    saving = true;
+    failed = false;
+    controls("saving");
+    try {
+      while (pending.length && !closed) {
+        const snapshot = pending[0];
+        const data = await request("cevap_kaydet", { ...version(), cevaplar: snapshot });
+        if (closed) return;
+        if (data.adim_id !== step.adim_id || data.kayit_surumu !== step.kayit_surumu + 1) throw new Error();
+        progress(data);
+        step.kayit_surumu = data.kayit_surumu;
+        step.cevaplar = snapshot;
+        pending.shift();
+      }
+      saving = false;
+      controls("saved");
+      updates?.postMessage("refresh");
+    } catch (error) {
+      saving = false;
+      if (closed) return;
+      if (error.durum === 401) return leave();
+      if (error.durum === 409) {
+        pending = [];
+        return refresh();
+      }
+      failed = true;
+      pending = [{ ...selections }];
+      controls("error");
+    }
+    checkAgain();
   }
 
   function change(button) {
-    if (saving || conflict || !editable) return;
-    const i = Number(button.closest(".card").dataset.index);
-    if (tab === 0) {
-      const keys = blockKeys(i);
-      const key = keys[button.dataset.row];
-      const choice = choices[button.dataset.col];
-      const reset = answers[key] === choice;
-      for (const other of keys) {
-        if (answers[other] === choice) delete answers[other];
-      }
-      if (!reset) answers[key] = choice;
-    } else {
-      const key = codes[72 + i];
-      const n = Number(button.dataset.n);
-      if (answers[key] === n) delete answers[key];
-      else answers[key] = n;
+    if (closed || waiting || !step) return;
+    const key = step.sorular[button.dataset.row].soru_kodu;
+    const choice = valueOf(button);
+    const remove = selections[key] === choice;
+    for (const code of Object.keys(selections)) {
+      if (selections[code] === choice) delete selections[code];
     }
-    dirty = codes.some(key => saved[key] !== answers[key]);
-    clearTimeout(feedback);
-    feedback = null;
-    showError("");
-    drawCard(i);
-    progress();
-    updateControls();
+    if (!remove) selections[key] = choice;
+    if (failed) pending = [];
+    pending.push({ ...selections });
+    if (saving) controls("saving");
+    else save();
   }
 
-  async function save(finish) {
-    if (saving || conflict || !editable) return;
-    const complete = finish || completed;
-    const missing = complete && firstMissing();
-    if (missing) {
-      markMissing = true;
-      positions[tab] = scroller.scrollTop;
-      tab = missing.section;
-      render();
-      scrollToCard(missing.i, true);
-      return;
-    }
-
-    const changes = {};
-    for (const code of codes) {
-      if (answers[code] !== saved[code]) changes[code] = answers[code] ?? null;
-    }
-    saving = true;
-    clearTimeout(feedback);
-    feedback = null;
-    showError("");
-    updateControls();
+  async function advance() {
+    if (closed || waiting || saving || failed || !step || next.disabled || !valid()) return;
+    waiting = true;
+    controls("saved");
     try {
-      const result = await request(complete ? "tamamla" : "taslak_kaydet", {
-        cevaplar: changes,
-        son_kayit_zamani: version
-      });
-      if (!result.son_kayit_zamani || (complete && result.durum !== "Tamamlandı")) throw new Error();
-      version = result.son_kayit_zamani;
-      completed = result.durum === "Tamamlandı";
-      saved = { ...answers };
-      dirty = false;
-      feedback = setTimeout(() => {
-        feedback = null;
-        updateControls();
-      }, 2000);
+      const data = await request(step.son_adim ? "tamamla" : "sonraki_adima_gec", version());
+      if (closed) return;
+      waiting = false;
+      render(data, true);
+      updates?.postMessage("refresh");
     } catch (error) {
-      handleError(error);
-    } finally {
-      saving = false;
-      updateControls();
+      waiting = false;
+      if (closed) return;
+      if (error.durum === 401) return leave();
+      updates?.postMessage("refresh");
+      return refresh();
     }
-  }
-
-  async function start() {
-    if (!session) {
-      leave();
-      return;
-    }
-    try {
-      const [form, record, settings] = await Promise.all([
-        request("sorular"), request("cevaplar"), request("ayarlar")
-      ]);
-      codes = validate(form, record);
-      sections = form.bolumler;
-      answers = Object.fromEntries(Object.entries(record.cevaplar).filter(([, value]) => value != null));
-      saved = { ...answers };
-      version = record.son_kayit_zamani;
-      completed = record.durum === "Tamamlandı";
-      const observer = form.rol === "G";
-      document.title = $("#title").textContent = form.form_basligi;
-      $("#role").textContent = observer ? "Gözlemci" : "Katılımcı";
-      $("#target").hidden = !observer;
-      $("#target b").textContent = observer ? session.maskeliAd : "";
-      $(".ends span:first-child").textContent = "1 = " + sections[1].skala_alt_aciklama;
-      $(".ends span:last-child").textContent = "7 = " + sections[1].skala_ust_aciklama;
-      setDeadline(settings);
-      const resume = record.durum === "Devam Ediyor" && firstMissing();
-      if (resume) tab = resume.section;
-      $("header").hidden = scroller.hidden = false;
-      render();
-      if (resume && resume.i > 0) scrollToCard(resume.i, false);
-    } catch (error) {
-      $("header").hidden = scroller.hidden = true;
-      handleError(error, true);
-    } finally {
-      $("#loading").hidden = true;
-    }
+    checkAgain();
   }
 
   panel.addEventListener("click", event => {
     const button = event.target.closest("button");
-    if (button) change(button);
+    if (button && panel.contains(button)) change(button);
   });
-  tabs.forEach((button, i) => {
-    button.addEventListener("click", () => switchTab(i));
-    button.addEventListener("keydown", event => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      switchTab(event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i);
-    });
-  });
-  for (const button of saveButtons) button.addEventListener("click", () => save(false));
-  finishButton.addEventListener("click", () => save(true));
-  $('[data-action="previous"]').addEventListener("click", () => switchTab(0));
-  $('[data-action="next"]').addEventListener("click", () => switchTab(1));
+  next.addEventListener("click", advance);
+  $("#again").addEventListener("click", save);
+  $("#retry").addEventListener("click", refresh);
   for (const button of document.querySelectorAll(".exit")) button.addEventListener("click", leave);
-  $("#retry").addEventListener("click", () => location.reload());
   $("#text").addEventListener("scroll", fitInstructions, { passive: true });
-  window.addEventListener("resize", fitInstructions);
-  window.addEventListener("focus", () => {
-    if (!editable || Date.now() - lastCheck > 30000) refreshSettings();
+  new ResizeObserver(fitInstructions).observe($("#text"));
+  updates?.addEventListener("message", event => {
+    if (event.data === "refresh" && step && !document.hidden) refresh();
   });
-  window.addEventListener("beforeunload", event => {
-    if (!dirty && !saving) return;
-    event.preventDefault();
-    event.returnValue = true;
+  document.addEventListener("visibilitychange", () => {
+    if (closed) return;
+    if (document.hidden) {
+      hide();
+      refreshNeeded = true;
+    } else {
+      refresh();
+    }
   });
-  window.addEventListener("pagehide", () => {
-    clearTimeout(deadlineTimer);
-    $("header").hidden = scroller.hidden = true;
-  });
+  window.addEventListener("pagehide", stop);
   window.addEventListener("pageshow", event => {
     if (event.persisted) location.reload();
   });
-
-  start();
+  refresh();
 })();
