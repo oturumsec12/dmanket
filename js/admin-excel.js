@@ -27,11 +27,11 @@ const AdminExcel = (() => {
     ["Son Kayıt Tarihi", "son_kayit_tarihi", DATE], ["Tamamlanma Tarihi", "tamamlanma_tarihi", DATE]
   ];
   const answerColumns = [
-    ["Anket Giriş Kodu", "anket_kodu", CODE], ["Soru", "soru", QUESTION], ["Cevap", "cevap"],
-    ["Soru Kodu", "soru_kodu", CODE], ["Rol", "rol"], ["Değerlendirilen Çalışanın Kodu", "katilimci_kodu", CODE],
-    ["Blok No", "blok_no"], ["Soru Sıra No", "soru_sira_no"], ["İfade Kodu", "ifade_kodu", CODE],
-    ["Bölüm No", "bolum_no"], ["Blok İçi Sıra No", "blok_ici_sira_no"],
-    ["Anket Durumu", "anket_durumu"], ["Son Kayıt Tarihi", "son_kayit_tarihi", DATE]
+    ["Değerlendirilen Kişinin Parolası", "katilimci_kodu", CODE],
+    ["Anketi Dolduran Kişinin Parolası", "anket_kodu", CODE],
+    ["Soru Kodu", "soru_kodu", CODE],
+    ["Soru", "soru", QUESTION],
+    ["Cevap / Puan", "cevap"]
   ];
   const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
